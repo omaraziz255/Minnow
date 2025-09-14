@@ -1,0 +1,3 @@
+heartbeat_timeout_s: 20
+scheduler_loop_ms: 200
+default_partition: cpu

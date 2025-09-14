@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "minnow"
+version = "0.1.0"
+description = "Minnow job scheduler CLI"
+authors = [
+    {name = "Omar Marzouk"}
+]
+readme = "README.md"
+requires-python = ">=3.8"
+dependencies = [
+    "typer",
+    "httpx",
+    "rich",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+
+[tool.setuptools.package-dir]
+"" = "."
+
+[project.scripts]
+mnjobs = "src.cli.mnjobs:app"

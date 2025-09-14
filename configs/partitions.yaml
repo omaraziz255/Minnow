@@ -1,0 +1,13 @@
+partitions:
+  - name: cpu
+    node_selector: "*"
+    qos_default: "normal"
+    priority_weight: 1.0
+  - name: gpu
+    node_selector: "gpu=true"
+    qos_default: "high"
+    priority_weight: 2.0
+  - name: debug
+    node_selector: "*"
+    qos_default: "debug"
+    priority_weight: 0.5
