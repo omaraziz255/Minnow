@@ -69,6 +69,8 @@ class Job(SQLModel, table=True):
     finished_at: Optional[datetime] = None
     exit_code: Optional[int] = None
     reason: Optional[str] = None
+    assigned_node: Optional[str] = None
+    launched: bool = False
 
 class Partition(SQLModel, table=True):
     """Partition Table"""

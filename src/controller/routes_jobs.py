@@ -3,10 +3,11 @@ Minnow Controller Routes Jobs
 """
 from typing import Optional, List
 from fastapi import APIRouter, Query, HTTPException
-from sqlmodel import select
-from src.core.models import Job, JobState
+from sqlmodel import select, desc
+from src.core.models import Job, JobState, Partition
 from src.controller.schemas_jobs import JobOut, JobIn
 from src.core.store import get_session
+from src.controller.runtime import KILL_QUEUE
 
 router = APIRouter(prefix="/api/v1/jobs", tags=["jobs"])
 
@@ -35,6 +36,10 @@ def _to_out(j: Job) -> JobOut:
 def submit_job(payload: JobIn) :
     """Submit Job"""
     with get_session() as sess:
+        # Ensure Partition Exists
+        part = sess.exec(select(Partition).where(Partition.name == payload.partition)).first()
+        if not part:
+            raise HTTPException(status_code=400, detail=f"Unknown partition: {payload.partition}")
         job = Job(
             name=payload.name,
             user=payload.user,
@@ -54,17 +59,18 @@ def submit_job(payload: JobIn) :
         return _to_out(job)
 
 @router.get("", response_model=List[JobOut])
-def list_jobs(state: Optional[str] = Query(default=None, description="pending | running | completed | failed | cancelled")):
+def list_jobs(state: Optional[str] = Query(default=None,
+              description="pending | running | completed | failed | cancelled")):
     """List Jobs"""
     with get_session() as sess:
         stmt = select(Job)
         if state:
             try:
                 st = JobState(state)
-            except ValueError:
-                raise HTTPException(status_code=400, detail="Invalid state")
+            except ValueError as exc:
+                raise HTTPException(status_code=400, detail="Invalid state") from exc
             stmt = stmt.where(Job.state == st)
-        jobs = sess.exec(stmt.order_by(Job.submitted_at.desc())).all()
+        jobs = sess.exec(stmt.order_by(desc(Job.submitted_at))).all()
         return [_to_out(j) for j in jobs]
 
 @router.get("/{job_id}", response_model=JobOut)
@@ -83,13 +89,27 @@ def cancel_job(job_id: int):
         j = sess.get(Job, job_id)
         if not j:
             raise HTTPException(status_code=404, detail="Job not found")
+
+        #Already Terminal -- idempotent
         if j.state in (JobState.COMPLETED, JobState.FAILED, JobState.CANCELLED):
             return _to_out(j)
+
+        # Pending -- Cancel immediately
+        if j.state == JobState.PENDING:
+            j.state = JobState.CANCELLED
+            j.reason = "Cancelled by user"
+            sess.add(j)
+            sess.commit()
+            sess.refresh(j)
+            return _to_out(j)
         if j.state == JobState.RUNNING:
-            # There is no executor yet to cancel the job
-            raise HTTPException(status_code=400, detail="Can not cancel running job (not implemented yet)")
-        j.state = JobState.CANCELLED
-        sess.add(j)
-        sess.commit()
-        sess.refresh(j)
-        return _to_out(j)
+            if not j.assigned_node:
+                raise HTTPException(status_code=409, detail="Job not assigned to a node")
+            # Immediately mark as cancelled and add to kill queue
+            j.state = JobState.CANCELLED
+            j.reason = "Cancelled by user"
+            sess.add(j)
+            sess.commit()
+            KILL_QUEUE[j.assigned_node].append(job_id)
+            sess.refresh(j)
+            return _to_out(j)

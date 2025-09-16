@@ -1,6 +1,7 @@
 """
 Minnow Controller API Health Check
 """
+import threading
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlmodel import select
@@ -8,7 +9,11 @@ from src.core.store import init_db, get_session
 from src.core.models import Partition
 from src.controller.routes_nodes import router as nodes_router
 from src.controller.routes_jobs import router as jobs_router
+from src.controller.routes_agent import router as agent_router
 from src.core.config import load_settings
+from src.controller.scheduler_loop import scheduler_loop
+
+stop_event = threading.Event()
 
 @asynccontextmanager
 async def lifespan(fastapi_app: FastAPI):
@@ -27,10 +32,12 @@ async def lifespan(fastapi_app: FastAPI):
                     priority_weight=pcfg.priority_weight
                 ))
         s.commit()
+    threading.Thread(target=scheduler_loop, args=(stop_event,), daemon=True).start()
     yield
+    # Shutdown logic moved here
+    stop_event.set()
 
 app = FastAPI(title="Minnow Controller", version="0.1.0", lifespan=lifespan)
-
 
 @app.get("/healthz")
 def healthz():
@@ -45,3 +52,4 @@ def readyz():
 
 app.include_router(nodes_router)
 app.include_router(jobs_router)
+app.include_router(agent_router)

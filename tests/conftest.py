@@ -33,6 +33,25 @@ def clean_db():
         conn.execute(SQLModel.metadata.tables[Job.__tablename__].delete())
         conn.execute(SQLModel.metadata.tables[Node.__tablename__].delete())
         conn.execute(SQLModel.metadata.tables[Partition.__tablename__].delete())
+    
+    # Recreate default partitions after cleaning
+    from src.core.config import load_settings
+    from src.core.store import get_session
+    from sqlmodel import select
+    
+    settings = load_settings()
+    with get_session() as s:
+        existing = set(p.name for p in s.exec(select(Partition)).all())
+        for pcfg in settings.partitions:
+            if pcfg.name not in existing:
+                s.add(Partition(
+                    name=pcfg.name,
+                    node_selector=pcfg.node_selector,
+                    qos_default=pcfg.qos_default,
+                    priority_weight=pcfg.priority_weight
+                ))
+        s.commit()
+    
     yield
 
 

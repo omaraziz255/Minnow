@@ -39,9 +39,11 @@ def collect_inventory():
     cpus_total = psutil.cpu_count(logical=True) or 1
 
     gpus_total, gpu_labels = gpu_info()
+    gpu_type = gpu_labels[0] if gpu_labels else ""
 
     features = {
         "gpu": "true" if gpus_total > 0 else "false",
+        "gpu_type": gpu_type,
         "hostname": get_hostname(),
     }
 

@@ -112,5 +112,13 @@ typer.Option(None, "--state", help="pending | running | completed | failed | can
             )
     console.print(table)
 
+@job.command("cancel")
+def job_cancel(job_id: int):
+    """Cancel job"""
+    with client() as c:
+        r = c.post(f"/api/v1/jobs/{job_id}/cancel")
+        r.raise_for_status()
+        print("Canceled (requested): ", r.json())
+
 if __name__ == "__main__":
     app()

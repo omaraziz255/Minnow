@@ -193,3 +193,4 @@ logs/
 # Temporary files
 *.tmp
 *.temp
+_minnow_logs/
